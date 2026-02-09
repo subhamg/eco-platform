@@ -1,50 +1,62 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
+const { unauthorizedResponse, forbiddenResponse } = require('../utils/response');
+
+function extractToken(authHeader) {
+  if (!authHeader) return null;
+  // Strip "Bearer " prefix if present
+  return authHeader.startsWith('Bearer ') ? authHeader.slice(7) : authHeader;
+}
 
 function ensureWebToken(req, res, next) {
-  const token = req.headers['authorization'];
+  const token = extractToken(req.headers['authorization']);
+  
   if (!token) {
-    return res.sendStatus(403);
+    const { response, statusCode } = unauthorizedResponse('Authentication required');
+    return res.status(statusCode).json(response);
   }
-  jwt.verify(token, config.JWT_SECRET_KEY, async function (err, _data) {
+
+  jwt.verify(token, config.JWT_SECRET_KEY, (err, decoded) => {
     if (err) {
-      return res.sendStatus(403);
+      const msg = err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token';
+      const { response, statusCode } = unauthorizedResponse(msg);
+      return res.status(statusCode).json(response);
     }
-    try {
-      const decoded = await jwt.decode(token, { complete: true, json: true });
-      req.user = decoded['payload'];
-      req.user_id = req.user.id;
-      req.email = req.user.email;
-      req.address = req.user.address;
-      return next();
-    } catch (_e) {
-      return res.sendStatus(403);
-    }
+
+    req.user = decoded;
+    req.user_id = decoded.id;
+    req.email = decoded.email;
+    req.address = decoded.address;
+    return next();
   });
 }
 
 function ensureWebTokenForAdmin(req, res, next) {
-  const token = req.headers['authorization'];
+  const token = extractToken(req.headers['authorization']);
+  
   if (!token) {
-    return res.sendStatus(403);
+    const { response, statusCode } = unauthorizedResponse('Authentication required');
+    return res.status(statusCode).json(response);
   }
-  jwt.verify(token, config.JWT_SECRET_KEY, async function (err, _data) {
+
+  jwt.verify(token, config.JWT_SECRET_KEY, (err, decoded) => {
     if (err) {
-      return res.sendStatus(403);
+      const msg = err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid token';
+      const { response, statusCode } = unauthorizedResponse(msg);
+      return res.status(statusCode).json(response);
     }
-    try {
-      const decoded = await jwt.decode(token, { complete: true, json: true });
-      req.user = decoded['payload'];
-      if (req.user.role != 'cpadmin') {
-        return res.sendStatus(403);
-      }
-      return next();
-    } catch (_e) {
-      return res.sendStatus(403);
+
+    if (decoded.role !== 'cpadmin') {
+      const { response, statusCode } = forbiddenResponse('Admin access required');
+      return res.status(statusCode).json(response);
     }
+
+    req.user = decoded;
+    req.user_id = decoded.id;
+    req.email = decoded.email;
+    req.address = decoded.address;
+    return next();
   });
 }
 
 module.exports = { ensureWebToken, ensureWebTokenForAdmin };
-
-

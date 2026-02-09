@@ -3,10 +3,24 @@ import React, { useState, useContext } from "react";
 import { useForm } from "react-hook-form";
 
 import { ReactComponent as GoogleButton } from "../../assets/images/GoogleButton.svg";
-import { postApi } from "../../services/axios.service";
+import { postApi, isApiError } from "../../services/axios.service";
 import { handleSignInWithGoogleClick } from "../../services/auth.service";
 import useAuth from "../../hooks/useAuth";
 import { ActionTypes, AuthContext } from "../../contexts/AuthContext";
+
+interface LoginFormData {
+  email: string;
+  password: string;
+  termsAndConditions: boolean;
+}
+
+interface LoginResponse {
+  access_token: string;
+  _id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+}
 
 const Login = () => {
   const { updateAuthAction, toggleModal } = useContext(AuthContext);
@@ -14,7 +28,7 @@ const Login = () => {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm();
+  } = useForm<LoginFormData>();
 
   const { login } = useAuth();
 
@@ -30,15 +44,26 @@ const Login = () => {
     updateAuthAction(ActionTypes.ForgotPassword);
   };
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: LoginFormData) => {
     try {
       setApiError("");
-      const result = await postApi("/auth/login", data);
-      login(result.data);
-      toggleModal();
-    } catch (e: any) {
-      console.log("Error: ", e?.response?.data || e);
-      setApiError(e?.response?.data?.message || "Invalid Credentials");
+      const result = await postApi<LoginResponse>("/auth/login", {
+        email: data.email,
+        password: data.password,
+      });
+
+      if (result.success && result.data) {
+        login(result.data);
+        toggleModal();
+      } else {
+        setApiError(result.message || "Login failed");
+      }
+    } catch (err: unknown) {
+      if (isApiError(err)) {
+        setApiError(err.response.message);
+      } else {
+        setApiError("Unable to connect to server");
+      }
     }
   };
 
